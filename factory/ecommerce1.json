@@ -1,0 +1,9 @@
+{
+	"name": "ecommerce1",
+	"location": "eastus",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "66312065-c2a5-4fe8-81f6-be9b99acd78e",
+		"tenantId": "c04855cc-7b57-4097-85a8-1e4c0b641978"
+	}
+}

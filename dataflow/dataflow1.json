@@ -1,0 +1,132 @@
+{
+	"name": "dataflow1",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "orderDS",
+						"type": "DatasetReference"
+					},
+					"name": "OrderSource"
+				},
+				{
+					"dataset": {
+						"referenceName": "CustomerDs",
+						"type": "DatasetReference"
+					},
+					"name": "CustomerSource"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "SinkDs",
+						"type": "DatasetReference"
+					},
+					"name": "Output"
+				}
+			],
+			"transformations": [
+				{
+					"name": "JoinOrderCustomers"
+				},
+				{
+					"name": "FilterCompletedOrders"
+				},
+				{
+					"name": "FullName"
+				},
+				{
+					"name": "ExtarctOrderMonth"
+				},
+				{
+					"name": "CutomerMetrics"
+				},
+				{
+					"name": "CustomerSegment"
+				},
+				{
+					"name": "RankCustomers"
+				},
+				{
+					"name": "SortByRank"
+				},
+				{
+					"name": "FinalColumns"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          OrderID as integer,",
+				"          CustomerID as string,",
+				"          OrderDate as date,",
+				"          Status as string,",
+				"          TotalAmount as decimal(10,0)",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> OrderSource",
+				"source(output(",
+				"          CustomerID as string,",
+				"          FirstName as string,",
+				"          LastName as string,",
+				"          Region as string,",
+				"          JoinDate as date,",
+				"          Email as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> CustomerSource",
+				"OrderSource, CustomerSource join(OrderSource@CustomerID == CustomerSource@CustomerID,",
+				"     joinType:'inner',",
+				"     matchType:'exact',",
+				"     ignoreSpaces: false,",
+				"     partitionBy('hash', 2,",
+				"          CustomerSource@CustomerID",
+				"     ),",
+				"     broadcast: 'auto')~> JoinOrderCustomers",
+				"JoinOrderCustomers filter(Status != 'Cancelled' && Status != 'Pending') ~> FilterCompletedOrders",
+				"FilterCompletedOrders derive(FullName = FirstName+ ' '+LastName) ~> FullName",
+				"FullName derive(OrderMonth = substring(toString(OrderDate),1,7)) ~> ExtarctOrderMonth",
+				"ExtarctOrderMonth aggregate(groupBy(CustomerSource@CustomerID,",
+				"          FullName,",
+				"          Region),",
+				"     CompletedOrders = countIf(Status == 'Completed'),",
+				"          TotalRevenue = sum(TotalAmount),",
+				"          AvgOrdervalue = avg(TotalAmount),",
+				"          OrderMonth = max(OrderMonth),",
+				"          TotalOrders = count(1)) ~> CutomerMetrics",
+				"CutomerMetrics derive(CustomerSegment = case(TotalRevenue >= 400, 'High Value', TotalRevenue <=200, 'Medium Value', 'Low Value')) ~> CustomerSegment",
+				"CustomerSegment window(desc(TotalRevenue, true),",
+				"     RevenueRank = rank()) ~> RankCustomers",
+				"RankCustomers sort(asc(RevenueRank, true)) ~> SortByRank",
+				"SortByRank select(mapColumn(",
+				"          CustomerID,",
+				"          FullName,",
+				"          Region,",
+				"          CompletedOrders,",
+				"          TotalRevenue,",
+				"          AvgOrdervalue,",
+				"          OrderMonth,",
+				"          TotalOrders,",
+				"          CustomerSegment,",
+				"          RevenueRank",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> FinalColumns",
+				"FinalColumns sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     partitionFileNames:['customwr_analytics_report'],",
+				"     truncate: true,",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     partitionBy('hash', 1)) ~> Output"
+			]
+		}
+	}
+}
