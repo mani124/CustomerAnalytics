@@ -54,7 +54,14 @@
 					"name": "EnrichWithtargets"
 				},
 				{
-					"name": "derivedColumn1"
+					"name": "MapDriftedColumns",
+					"description": "Creates an explicit mapping for each drifted column"
+				},
+				{
+					"name": "Calculateratios"
+				},
+				{
+					"name": "aggregate1"
 				}
 			],
 			"scriptLines": [
@@ -118,11 +125,49 @@
 				"     {} = sum(Value),",
 				"     columnNaming: '$N$V',",
 				"     lateral: true) ~> PivotMetricsToColumns",
-				"PivotMetricsToColumns, DepartmetTargets lookup(PivotMetricsToColumns@Department == DepartmetTargets@Department",
+				"MapDriftedColumns, DepartmetTargets lookup(PivotMetricsToColumns@Department == DepartmetTargets@Department",
 				"     && PivotMetricsToColumns@Month == DepartmetTargets@Month,",
 				"     multiple: true,",
 				"     broadcast: 'auto')~> EnrichWithtargets",
-				"EnrichWithtargets derive(column1 = ERROR_FUNCTION('')) ~> derivedColumn1"
+				"PivotMetricsToColumns derive(Calls_Made = toDecimal(byName('Calls_Made')),",
+				"          Campaign_ROI = toDecimal(byName('Campaign_ROI')),",
+				"          Content_Created = toDecimal(byName('Content_Created')),",
+				"          Deals_Closed = toDecimal(byName('Deals_Closed')),",
+				"          Leads_Generated = toDecimal(byName('Leads_Generated')),",
+				"          Revenue = toDecimal(byName('Revenue'))) ~> MapDriftedColumns",
+				"EnrichWithtargets derive(RevenueVsTarget = case( \r",
+				"    !isNull(Revenue) && !isNull(Target_Value) && Target_Type == 'Revenue', \r",
+				"    round(toDouble(toString(Revenue)) / toDouble(toString(Target_Value)), 3), \r",
+				"    toDouble(null()) \r",
+				"),",
+				"          DealsVsTarget = case( \r",
+				"    !isNull(Deals_Closed) && !isNull(Target_Value) && Target_Type == 'Deals_Closed', \r",
+				"    round(toDouble(toString(Deals_Closed)) / toDouble(toString(Target_Value)), 3), \r",
+				"    toDouble(null())\r",
+				") ,",
+				"          LeadsVsTarget = case( \r",
+				"    !isNull(Leads_Generated) && !isNull(Target_Value) && Target_Type == 'Leads_Generated', \r",
+				"    round(toDouble(Leads_Generated) / toDouble(Target_Value), 3), \r",
+				"    toDouble(null())\r",
+				"),",
+				"          RoiVsTarget = case(\r",
+				"    !isNull(Campaign_ROI) && !isNull(Target_Value) && Target_Type == 'Campaign_ROI',\r",
+				"    round(toDouble(toString(Campaign_ROI)) / toDouble(toString(Target_Value)),3 ),\r",
+				"    toDouble(null())\r",
+				")) ~> Calculateratios",
+				"Calculateratios aggregate(groupBy(EmployeeID,",
+				"          FullName,",
+				"          PivotMetricsToColumns@Month,",
+				"          Location,",
+				"          ManagerID,",
+				"          DepartmetTargets@Department),",
+				"     Revenue = max(Revenue),",
+				"          Deals_Closed = max(Deals_Closed),",
+				"          Calls_Made = max(Calls_Made),",
+				"          Leads_Generated = max(Leads_Generated),",
+				"          Campaign_ROI = ERROR_FUNCTION('max)(Campaign_ROI)'),",
+				"          Content_Created = max(Content_Created),",
+				"          RevenueVsTarget = mapIf(RevenueVsTarget,!isNull(RevenueVsTarget))) ~> aggregate1"
 			]
 		}
 	}
