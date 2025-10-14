@@ -1,0 +1,142 @@
+{
+	"name": "MultiPerformance",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "SalesP_Ds",
+						"type": "DatasetReference"
+					},
+					"name": "SalesPerformance"
+				},
+				{
+					"dataset": {
+						"referenceName": "MarketingP_Ds",
+						"type": "DatasetReference"
+					},
+					"name": "MarketingPerformance"
+				},
+				{
+					"dataset": {
+						"referenceName": "Department_Ds",
+						"type": "DatasetReference"
+					},
+					"name": "DepartmetTargets"
+				},
+				{
+					"dataset": {
+						"referenceName": "Employee_Ds",
+						"type": "DatasetReference"
+					},
+					"name": "employeeMaster"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "PerformanceSink",
+						"type": "DatasetReference"
+					},
+					"name": "sink1"
+				}
+			],
+			"transformations": [
+				{
+					"name": "CombineAllPerfomance"
+				},
+				{
+					"name": "EnrichWithEmployeeDetails"
+				},
+				{
+					"name": "OnlyActiveEmployees"
+				},
+				{
+					"name": "FullName"
+				},
+				{
+					"name": "PivotMetricsToColumns"
+				},
+				{
+					"name": "EnrichWithtargets"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          EmployeeID as string,",
+				"          Month as string,",
+				"          Metric as string,",
+				"          Value as decimal(10,0),",
+				"          Department as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> SalesPerformance",
+				"source(output(",
+				"          EmployeeID as string,",
+				"          Month as string,",
+				"          Metric as string,",
+				"          Value as decimal(10,0),",
+				"          Department as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> MarketingPerformance",
+				"source(output(",
+				"          Department as string,",
+				"          Month as string,",
+				"          Target_Type as string,",
+				"          Target_Value as decimal(10,0)",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> DepartmetTargets",
+				"source(output(",
+				"          EmployeeID as string,",
+				"          FirstName as string,",
+				"          LastName as string,",
+				"          HireDate as string,",
+				"          Status as string,",
+				"          ManagerID as string,",
+				"          Location as string,",
+				"          Department as string",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> employeeMaster",
+				"SalesPerformance, MarketingPerformance union(byName: true)~> CombineAllPerfomance",
+				"CombineAllPerfomance, employeeMaster lookup(CombineAllPerfomance@EmployeeID == employeeMaster@EmployeeID,",
+				"     multiple: false,",
+				"     pickup: 'any',",
+				"     broadcast: 'auto')~> EnrichWithEmployeeDetails",
+				"EnrichWithEmployeeDetails filter(Status== 'Active') ~> OnlyActiveEmployees",
+				"OnlyActiveEmployees derive(FullName = FirstName+ ' '+LastName) ~> FullName",
+				"FullName pivot(groupBy(CombineAllPerfomance@EmployeeID,",
+				"          ManagerID,",
+				"          Location,",
+				"          Status,",
+				"          Month,",
+				"          CombineAllPerfomance@Department,",
+				"          FullName),",
+				"     pivotBy(Metric),",
+				"     {} = sum(Value),",
+				"     columnNaming: '$N$V',",
+				"     lateral: true) ~> PivotMetricsToColumns",
+				"PivotMetricsToColumns, DepartmetTargets lookup(PivotMetricsToColumns@Department == DepartmetTargets@Department",
+				"     && PivotMetricsToColumns@Month == DepartmetTargets@Month,",
+				"     multiple: true,",
+				"     broadcast: 'auto')~> EnrichWithtargets",
+				"EnrichWithtargets sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     partitionFileNames:['output'],",
+				"     umask: 0022,",
+				"     preCommands: [],",
+				"     postCommands: [],",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     partitionBy('hash', 1)) ~> sink1"
+			]
+		}
+	}
+}
