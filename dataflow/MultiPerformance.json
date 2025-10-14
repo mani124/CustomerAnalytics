@@ -33,15 +33,7 @@
 					"name": "employeeMaster"
 				}
 			],
-			"sinks": [
-				{
-					"dataset": {
-						"referenceName": "PerformanceSink",
-						"type": "DatasetReference"
-					},
-					"name": "sink1"
-				}
-			],
+			"sinks": [],
 			"transformations": [
 				{
 					"name": "CombineAllPerfomance"
@@ -60,6 +52,9 @@
 				},
 				{
 					"name": "EnrichWithtargets"
+				},
+				{
+					"name": "derivedColumn1"
 				}
 			],
 			"scriptLines": [
@@ -127,15 +122,7 @@
 				"     && PivotMetricsToColumns@Month == DepartmetTargets@Month,",
 				"     multiple: true,",
 				"     broadcast: 'auto')~> EnrichWithtargets",
-				"EnrichWithtargets sink(allowSchemaDrift: true,",
-				"     validateSchema: false,",
-				"     partitionFileNames:['output'],",
-				"     umask: 0022,",
-				"     preCommands: [],",
-				"     postCommands: [],",
-				"     skipDuplicateMapInputs: true,",
-				"     skipDuplicateMapOutputs: true,",
-				"     partitionBy('hash', 1)) ~> sink1"
+				"EnrichWithtargets derive(column1 = ERROR_FUNCTION('')) ~> derivedColumn1"
 			]
 		}
 	}
